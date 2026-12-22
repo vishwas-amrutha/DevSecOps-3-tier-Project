@@ -7,10 +7,13 @@ COPY . .
 RUN npm run build
 
 # ---- Production stage ----
-FROM nginx:1.28-alpine AS production
+FROM nginx:1.30-alpine AS production
 
 # Security: upgrade OS packages to patched versions (e.g. OpenSSL
-# CVE-2025-15467) and remove default nginx config
+# CVE-2025-15467) and remove default nginx config. Note: apk upgrade
+# cannot cross the base image's pinned nginx package version, so the
+# nginx base tag itself must be bumped for nginx CVEs (1.28.3-r1 had
+# 14 HIGH/CRITICAL findings fixed in later releases).
 RUN apk --no-cache upgrade && \
     rm -rf /etc/nginx/conf.d/default.conf /usr/share/nginx/html/*
 
