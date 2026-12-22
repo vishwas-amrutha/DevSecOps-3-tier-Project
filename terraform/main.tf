@@ -3,6 +3,14 @@
 # ==============================================================
 
 data "aws_availability_zones" "available" {
+  # Pin AZs by zone ID (stable across accounts, unlike AZ names which are
+  # account-mapped) - CKV_AWS_394. Defaults are us-east-1 zone IDs that
+  # support EKS; override var.availability_zone_ids when changing region.
+  filter {
+    name   = "zone-id"
+    values = var.availability_zone_ids
+  }
+
   filter {
     name   = "opt-in-status"
     values = ["opt-in-not-required"]
@@ -14,8 +22,8 @@ locals {
 }
 
 # ---- VPC ----
-#checkov:skip=CKV_TF_1:Official terraform-aws-modules registry module, version-pinned (~> 5.0); commit-hash pinning applies to git sources, not registry modules
 module "vpc" {
+  #checkov:skip=CKV_TF_1:Official terraform-aws-modules registry module, version-pinned (~> 5.0); commit-hash pinning applies to git sources, not registry modules
   source  = "terraform-aws-modules/vpc/aws"
   version = "~> 5.0"
 
@@ -40,10 +48,10 @@ module "vpc" {
 }
 
 # ---- EKS Cluster (Auto Mode) ----
-#checkov:skip=CKV_TF_1:Official terraform-aws-modules registry module, version-pinned (~> 20.31); commit-hash pinning applies to git sources, not registry modules
-#checkov:skip=CKV_AWS_39:Public EKS endpoint intentional for dev kubectl access; private endpoint also enabled, restrict public_access_cidrs for prod
-#checkov:skip=CKV_AWS_58:Secrets envelope encryption enabled via cluster_encryption_config below; check cannot see through the module input
 module "eks" {
+  #checkov:skip=CKV_TF_1:Official terraform-aws-modules registry module, version-pinned (~> 20.31); commit-hash pinning applies to git sources, not registry modules
+  #checkov:skip=CKV_AWS_39:Public EKS endpoint intentional for dev kubectl access; private endpoint also enabled, restrict public_access_cidrs for prod
+  #checkov:skip=CKV_AWS_58:Secrets envelope encryption enabled via cluster_encryption_config below; check cannot see through the module input
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 20.31"
 
