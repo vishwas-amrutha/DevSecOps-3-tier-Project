@@ -1,180 +1,107 @@
-# 🛤️ Jerney — Blog Platform
+# DevSecOps 3-Tier Project — Jerney
 
-A Gen-Z vibe blog platform built with a 3-tier architecture — React frontend, Node.js backend, and PostgreSQL database.
+A 3-tier web application (React frontend, Node.js/Express backend, PostgreSQL) used as a vehicle for a complete DevSecOps delivery pipeline: containerisation, security scanning at every stage, Terraform-provisioned Amazon EKS, and GitOps-style manifest updates from CI.
 
-![Tech Stack](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react)
-![Tech Stack](https://img.shields.io/badge/Node.js-20-339933?style=flat-square&logo=node.js)
-![Tech Stack](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql)
+> **Branch guide:** `main` holds the application source and a bare-metal EC2 deployment path. The [`devops`](../../tree/devops) branch contains the full DevSecOps implementation — Dockerfiles, `docker-compose.yml`, Kubernetes manifests (`k8s/`), Terraform (`terraform/`), and the security pipeline. Start there for the infrastructure work.
 
----
+![Kubernetes](https://img.shields.io/badge/Kubernetes-EKS%20Auto%20Mode-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
+![Terraform](https://img.shields.io/badge/Terraform-AWS-7B42BC?style=flat-square&logo=terraform&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-GHCR-2496ED?style=flat-square&logo=docker&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI%2FCD-2088FF?style=flat-square&logo=githubactions&logoColor=white)
+![Trivy](https://img.shields.io/badge/Trivy-Image%20Scanning-1904DA?style=flat-square)
+![Checkov](https://img.shields.io/badge/Checkov-IaC%20Scanning-6C3CE9?style=flat-square)
 
-> [!IMPORTANT]
-> **Looking for the full DevSecOps implementation?**
-> Switch to the [`devops`](../../tree/devops) branch for Docker, Kubernetes (EKS Auto Mode), Terraform, CI/CD with GitHub Actions, container security scanning, and more.
->
-> ```bash
-> git checkout devops
-> ```
+## Architecture
 
----
-
-## ✨ Features
-
-- 📝 Create blog posts with emoji vibes
-- ✏️ Edit your existing posts
-- 🗑️ Delete posts you're not feeling anymore
-- 💬 Comment on posts
-- 🎨 Gen-Z dark UI with glassmorphism and gradients
-
-## 🏗️ Architecture
-
-```
-┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│   Frontend   │────▶│   Backend    │────▶│  PostgreSQL   │
-│   (React +   │◀────│  (Node.js +  │◀────│              │
-│    Nginx)    │     │   Express)   │     │              │
-│   Port 80    │     │  Port 5000   │     │  Port 5432   │
-└──────────────┘     └──────────────┘     └──────────────┘
+```mermaid
+flowchart LR
+    Dev[Developer push / PR] --> GHA[GitHub Actions pipeline]
+    GHA --> Lint[Lint + dependency audit]
+    Lint --> Build[Docker build<br/>SBOM + provenance]
+    Build --> GHCR[(GHCR registry)]
+    Build --> Trivy[Trivy image scan]
+    GHA --> Checkov[Checkov IaC scan<br/>Terraform + K8s]
+    GHA --> Hadolint[Hadolint Dockerfile lint]
+    Trivy --> Manifest[CI updates image tag<br/>in k8s/jerney.yaml]
+    Checkov --> Manifest
+    Manifest --> EKS[Amazon EKS Auto Mode<br/>provisioned by Terraform]
+    subgraph EKS
+        FE[Frontend<br/>React + Nginx :80] --> BE[Backend<br/>Node.js/Express :5000]
+        BE --> DB[(PostgreSQL 16<br/>EBS gp3 PVC)]
+    end
+    GHCR --> EKS
 ```
 
-## 📁 Project Structure
+## Tech stack
 
-```
-Jerney/
-├── frontend/                # React (Vite) frontend
-│   ├── src/                 # React components & pages
-│   ├── nginx.conf           # Nginx config for serving the app
-│   └── package.json
-├── backend/                 # Node.js Express API
-│   ├── src/                 # Routes, DB connection
-│   └── package.json
-├── deploy/                  # EC2 deployment scripts
-│   ├── setup.sh             # One-click EC2 setup script
-│   └── jerney-nginx.conf    # Nginx reverse proxy config
-└── README.md
-```
+| Layer | Technology |
+|---|---|
+| Frontend | React 18 (Vite), served by Nginx |
+| Backend | Node.js 20, Express |
+| Database | PostgreSQL 16 |
+| Containers | Docker, Docker Compose, GHCR |
+| Orchestration | Kubernetes on Amazon EKS (Auto Mode) |
+| Infrastructure as code | Terraform (VPC + EKS modules) |
+| CI/CD | GitHub Actions |
+| Security scanning | Trivy (images), Checkov (IaC), Hadolint (Dockerfiles), npm audit (dependencies) |
 
----
+## CI/CD pipeline
 
-## 🚀 Deploy on AWS EC2
+The GitHub Actions pipeline (`.github/workflows/ci-cd.yml` on the `devops` branch) runs on every push and pull request:
 
-### Prerequisites
+1. **Lint** — ESLint for frontend and backend (matrix job).
+2. **Dependency audit (SCA)** — `npm audit` at high severity and above.
+3. **Build & push** — Docker images built with Buildx, tagged by commit SHA, pushed to GHCR with SBOM and build provenance attached. Pull requests build but do not push.
+4. **Image scanning** — Trivy scans both images and fails the pipeline on unfixed CRITICAL/HIGH vulnerabilities.
+5. **IaC scanning** — Checkov scans the Terraform and Kubernetes code; the Terraform scan is a hard gate.
+6. **Dockerfile lint** — Hadolint with a warning failure threshold.
+7. **Manifest update** — on push to `main`, CI writes the new image tags into `k8s/jerney.yaml` and commits back, so the cluster state in Git always matches the latest scanned images (GitOps-style delivery).
 
-- An AWS EC2 instance running **Ubuntu 22.04+**
-- Security Group allowing inbound traffic on ports **22** (SSH) and **80** (HTTP)
-- SSH access to the instance
+Pipeline hardening: default workflow permissions are read-only, with `packages: write` / `contents: write` granted only to the jobs that need them.
 
-### Step 1: Transfer the Code to EC2
+## Infrastructure (Terraform)
+
+`terraform/` on the `devops` branch provisions:
+
+- A VPC across 3 availability zones with public/private subnets, a NAT gateway, and the subnet tags EKS needs for load-balancer discovery.
+- An **EKS Auto Mode** cluster (AWS-managed node pools: `general-purpose` and `system`), API authentication mode, envelope encryption for Kubernetes secrets, and all five control-plane log types enabled.
+
+## Kubernetes deployment
+
+`k8s/jerney.yaml` is a single manifest covering namespace, secret, an encrypted gp3 EBS StorageClass (`Retain` reclaim policy, volume expansion enabled), a PVC for PostgreSQL, and the database/backend/frontend workloads with resource requests/limits and security contexts (e.g. `allowPrivilegeEscalation: false`, no automounted service-account token for the database).
+
+## Run it
+
+**Locally with Docker Compose** (`devops` branch):
 
 ```bash
-# From your local machine
-scp -r -i your-key.pem ./Jerney ubuntu@<EC2_PUBLIC_IP>:~/Jerney
+git checkout devops
+docker compose up --build
 ```
 
-### Step 2: SSH into the Instance
+**On EKS:**
 
 ```bash
-ssh -i your-key.pem ubuntu@<EC2_PUBLIC_IP>
+git checkout devops
+cd terraform && terraform init && terraform apply
+aws eks update-kubeconfig --name <cluster-name>
+kubectl apply -f ../k8s/jerney.yaml
 ```
 
-### Step 3: Run the Setup Script
+**Bare-metal EC2** (`main` branch): `deploy/setup.sh` installs Node.js 20, PostgreSQL 16, Nginx and PM2 on Ubuntu 22.04+, builds the frontend, and starts the backend behind an Nginx reverse proxy.
 
-The `deploy/setup.sh` script installs everything and configures the app automatically:
+## Key decisions and learnings
 
-```bash
-cd ~/Jerney
-chmod +x deploy/setup.sh
-./deploy/setup.sh
-```
+- **Shift-left security gates:** scanning dependencies, images, Dockerfiles and IaC in CI — with hard failures where the signal is reliable (Trivy, Checkov on Terraform) and soft failures where it is noisy (Checkov on Kubernetes) — taught me to tune gates instead of disabling them.
+- **Immutable image tags:** images are tagged by commit SHA and the manifest is updated by CI, so every deployment is traceable to an exact commit and rollback is a Git revert.
+- **Supply-chain metadata:** SBOM and provenance attestations are generated at build time rather than bolted on later.
+- **EKS Auto Mode trade-offs:** letting AWS manage node lifecycle simplifies operations, but requires designing around Karpenter disruption (tolerations) and API-mode authentication from the start.
+- **Stateful workloads on Kubernetes:** PostgreSQL on an EBS-backed PVC needs `Recreate` strategy with ReadWriteOnce volumes — a good lesson in why databases are the hard part of Kubernetes.
 
-This script will:
-1. Update system packages
-2. Install **Node.js 20.x**, **PostgreSQL 16**, **Nginx**, and **PM2**
-3. Create the database and user
-4. Install backend dependencies
-5. Build the React frontend
-6. Configure Nginx as a reverse proxy
-7. Start the backend with PM2 (auto-restarts on crash/reboot)
+## About the application
 
-### Step 4: Access the App
-
-Open your browser and go to:
-
-```
-http://<EC2_PUBLIC_IP>
-```
-
-### Useful Commands
-
-```bash
-pm2 status                          # Check backend status
-pm2 logs                            # View backend logs
-pm2 restart all                     # Restart backend
-sudo systemctl restart nginx        # Restart Nginx
-sudo -u postgres psql -d jerney_db  # Connect to database
-```
+Jerney is a small blog platform: create, edit and delete posts, and comment on them. It exists to give the pipeline and infrastructure something realistic to build, scan and deploy. API endpoints live under `/api/posts` and `/api/comments`, with `/api/health` for health checks.
 
 ---
 
-## 🧑‍💻 Local Development (Without Docker)
-
-### Prerequisites
-
-- Node.js 20+
-- PostgreSQL 16+
-
-### Backend
-
-```bash
-cd backend
-npm install
-
-# Create a .env file (or export these variables)
-export DB_HOST=localhost
-export DB_PORT=5432
-export DB_USER=jerney_user
-export DB_PASSWORD=jerney_pass_2026
-export DB_NAME=jerney_db
-export PORT=5000
-
-npm start
-```
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-The Vite dev server starts on `http://localhost:3000` and proxies `/api` requests to the backend at `http://localhost:5000`.
-
----
-
-## 📡 API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/health` | Health check |
-| GET | `/api/posts` | Get all posts |
-| GET | `/api/posts/:id` | Get single post with comments |
-| POST | `/api/posts` | Create a new post |
-| PUT | `/api/posts/:id` | Update a post |
-| DELETE | `/api/posts/:id` | Delete a post |
-| GET | `/api/comments/post/:postId` | Get comments for a post |
-| POST | `/api/comments` | Create a comment |
-| DELETE | `/api/comments/:id` | Delete a comment |
-
----
-
-## 🌿 Branch Strategy
-
-| Branch | Purpose |
-|--------|---------|
-| `main` | Source code + EC2 bare-metal deployment |
-| `devops` | Full DevSecOps — Docker, Kubernetes (EKS), Terraform, CI/CD pipeline, security scanning |
-
----
-
-Built with 💜 by the Jerney team. No cap, this blog platform hits different. 🛤️
+Built by [Vishwas Amrutha](https://github.com/vishwas-amrutha) · [LinkedIn](https://linkedin.com/in/vishwas-amrutha)
