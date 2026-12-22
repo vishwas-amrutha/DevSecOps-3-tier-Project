@@ -27,3 +27,9 @@ variable "vpc_cidr" {
   type        = string
   default     = "10.0.0.0/16"
 }
+
+variable "availability_zone_ids" {
+  description = "AZ IDs to deploy into (stable across accounts). Defaults are EKS-supported us-east-1 zone IDs; change together with aws_region"
+  type        = list(string)
+  default     = ["use1-az1", "use1-az2", "use1-az4"]
+}
