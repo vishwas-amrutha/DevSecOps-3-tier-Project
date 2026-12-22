@@ -13,7 +13,7 @@ FROM node:22-alpine AS production
 # dependencies (tar etc.) are a recurring source of HIGH/CRITICAL CVEs.
 RUN apk --no-cache upgrade && \
     addgroup -S appgroup && adduser -S appuser -G appgroup && \
-    apk --no-cache add dumb-init=1.2.5-r3 && \
+    apk --no-cache add dumb-init=1.2.5-r4 && \
     rm -rf /usr/local/lib/node_modules/npm \
            /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
