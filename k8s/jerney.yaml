@@ -257,7 +257,7 @@ spec:
               echo "DB is ready!"
       containers:
         - name: backend
-          image: ghcr.io/iam-veeramalla/Jerney/jerney-backend:75da1da
+          image: ghcr.io/vishwas-amrutha/DevSecOps-3-tier-Project/jerney-backend:3fe3637
           imagePullPolicy: Always
           ports:
             - containerPort: 5000
@@ -372,7 +372,7 @@ spec:
           effect: "NoSchedule"
       containers:
         - name: frontend
-          image: ghcr.io/iam-veeramalla/Jerney/jerney-frontend:75da1da
+          image: ghcr.io/vishwas-amrutha/DevSecOps-3-tier-Project/jerney-frontend:3fe3637
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
