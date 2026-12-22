@@ -41,6 +41,8 @@ module "vpc" {
 
 # ---- EKS Cluster (Auto Mode) ----
 #checkov:skip=CKV_TF_1:Official terraform-aws-modules registry module, version-pinned (~> 20.31); commit-hash pinning applies to git sources, not registry modules
+#checkov:skip=CKV_AWS_39:Public EKS endpoint intentional for dev kubectl access; private endpoint also enabled, restrict public_access_cidrs for prod
+#checkov:skip=CKV_AWS_58:Secrets envelope encryption enabled via cluster_encryption_config below; check cannot see through the module input
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 20.31"
