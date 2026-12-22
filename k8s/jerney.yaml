@@ -14,10 +14,7 @@ metadata:
 ---
 # ---- Database Secret ----
 # In production, use External Secrets Operator or Sealed Secrets.
-# This is base64 encoded for demo purposes.
-# echo -n 'jerney_user' | base64 → amVybmV5X3VzZXI=
-# echo -n 'jerney_pass_2026' | base64 → amVybmV5X3Bhc3NfMjAyNg==
-# echo -n 'jerney_db' | base64 → amVybmV5X2Ri
+# Values are placeholders — inject real secrets via External Secrets Operator or Sealed Secrets.
 
 apiVersion: v1
 kind: Secret
