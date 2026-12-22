@@ -1,6 +1,8 @@
-compact:
-  - CKV_AWS_39   # Public access to EKS endpoint (needed for kubectl)
-  - CKV_AWS_58   # EKS public endpoint (intentional for dev access)
+# CKV_AWS_39 / CKV_AWS_58 are skipped inline on the eks module in
+# terraform/main.tf with justifications — do not re-add a skip-check
+# list here, and never put check IDs under `compact` (boolean only;
+# that was the "compact must be set to a single value" CI error).
+compact: true
 soft-fail: false
 framework:
   - terraform
