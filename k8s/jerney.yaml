@@ -29,7 +29,7 @@ metadata:
 type: Opaque
 data:
   POSTGRES_USER: amVybmV5X3VzZXI=
-  POSTGRES_PASSWORD: amVybmV5X3Bhc3NfMjAyNg==
+  POSTGRES_PASSWORD: "REPLACE_ME"  # set via External Secrets / Sealed Secrets — never commit real passwords
   POSTGRES_DB: amVybmV5X2Ri
 
 ---
