@@ -175,10 +175,6 @@ kind: Service
 metadata:
   name: jerney-db
   namespace: jerney
-  annotations:
-    # Image is pinned by immutable-ish version tag (postgres:16-alpine); digest
-    # pinning would block automated base-image patching for this stateful tier.
-    checkov.io/skip1: CKV_K8S_43=Version-tagged upstream image; digest pinning deferred to avoid blocking security patch updates
   labels:
     app.kubernetes.io/name: jerney-db
     app.kubernetes.io/part-of: jerney
@@ -326,13 +322,6 @@ kind: Service
 metadata:
   name: jerney-backend
   namespace: jerney
-  annotations:
-    # App reads DB credentials from env vars (no _FILE support yet); secret is
-    # injected via secretKeyRef, never plaintext. External Secrets planned.
-    checkov.io/skip1: CKV_K8S_35=App requires env-based config; values via secretKeyRef only, External Secrets Operator planned
-    # CI GitOps step rewrites image tags per commit; digest pinning would
-    # conflict with that flow. Tags are commit-SHA based, not latest.
-    checkov.io/skip2: CKV_K8S_43=Commit-SHA tags updated by CI GitOps step; digest pinning conflicts with tag-update flow
   labels:
     app.kubernetes.io/name: jerney-backend
     app.kubernetes.io/part-of: jerney
@@ -440,10 +429,6 @@ kind: Service
 metadata:
   name: jerney-frontend
   namespace: jerney
-  annotations:
-    # CI GitOps step rewrites image tags per commit; digest pinning would
-    # conflict with that flow. Tags are commit-SHA based, not latest.
-    checkov.io/skip1: CKV_K8S_43=Commit-SHA tags updated by CI GitOps step; digest pinning conflicts with tag-update flow
   labels:
     app.kubernetes.io/name: jerney-frontend
     app.kubernetes.io/part-of: jerney
