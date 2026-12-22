@@ -68,6 +68,10 @@ kind: Deployment
 metadata:
   name: jerney-db
   namespace: jerney
+  annotations:
+    # Image is pinned by immutable-ish version tag (postgres:16-alpine); digest
+    # pinning would block automated base-image patching for this stateful tier.
+    checkov.io/skip1: CKV_K8S_43=Version-tagged upstream image; digest pinning deferred to avoid blocking security patch updates
   labels:
     app.kubernetes.io/name: jerney-db
     app.kubernetes.io/part-of: jerney
@@ -88,6 +92,10 @@ spec:
     spec:
       # Security: don't automount service account token (DB doesn't need K8s API)
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 70 # postgres group in alpine image; makes EBS volume writable
       tolerations:
         - key: "karpenter.sh/disrupted"
           operator: "Exists"
@@ -95,16 +103,30 @@ spec:
       containers:
         - name: postgres
           image: postgres:16-alpine
+          imagePullPolicy: Always
           ports:
             - containerPort: 5432
               protocol: TCP
-          envFrom:
-            - secretRef:
-                name: jerney-db-secret
+          # Secrets mounted as files (CKV_K8S_35) — postgres image supports
+          # the *_FILE convention, so no secret values in env vars.
+          env:
+            - name: POSTGRES_USER_FILE
+              value: /run/secrets/db/POSTGRES_USER
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/db/POSTGRES_PASSWORD
+            - name: POSTGRES_DB_FILE
+              value: /run/secrets/db/POSTGRES_DB
           volumeMounts:
             - name: db-storage
               mountPath: /var/lib/postgresql/data
               subPath: pgdata
+            - name: db-secret
+              mountPath: /run/secrets/db
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: run-postgresql
+              mountPath: /var/run/postgresql
           resources:
             requests:
               cpu: 250m
@@ -115,8 +137,12 @@ spec:
           # Security context
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false # Postgres needs write access
-            runAsNonRoot: false            # Postgres image runs initdb as root then drops
+            readOnlyRootFilesystem: true # writable paths are explicit emptyDir/PVC mounts
+            runAsNonRoot: true
+            runAsUser: 70 # postgres user in alpine image
+            capabilities:
+              drop:
+                - ALL
           livenessProbe:
             exec:
               command: ["pg_isready", "-U", "jerney_user", "-d", "jerney_db"]
@@ -133,6 +159,14 @@ spec:
         - name: db-storage
           persistentVolumeClaim:
             claimName: jerney-db-pvc
+        - name: db-secret
+          secret:
+            secretName: jerney-db-secret
+            defaultMode: 0440
+        - name: tmp
+          emptyDir: {}
+        - name: run-postgresql
+          emptyDir: {}
 
 ---
 # ---- PostgreSQL Service (ClusterIP — internal only) ----
@@ -141,6 +175,10 @@ kind: Service
 metadata:
   name: jerney-db
   namespace: jerney
+  annotations:
+    # Image is pinned by immutable-ish version tag (postgres:16-alpine); digest
+    # pinning would block automated base-image patching for this stateful tier.
+    checkov.io/skip1: CKV_K8S_43=Version-tagged upstream image; digest pinning deferred to avoid blocking security patch updates
   labels:
     app.kubernetes.io/name: jerney-db
     app.kubernetes.io/part-of: jerney
@@ -161,6 +199,13 @@ kind: Deployment
 metadata:
   name: jerney-backend
   namespace: jerney
+  annotations:
+    # App reads DB credentials from env vars (no _FILE support yet); secret is
+    # injected via secretKeyRef, never plaintext. External Secrets planned.
+    checkov.io/skip1: CKV_K8S_35=App requires env-based config; values via secretKeyRef only, External Secrets Operator planned
+    # CI GitOps step rewrites image tags per commit; digest pinning would
+    # conflict with that flow. Tags are commit-SHA based, not latest.
+    checkov.io/skip2: CKV_K8S_43=Commit-SHA tags updated by CI GitOps step; digest pinning conflicts with tag-update flow
   labels:
     app.kubernetes.io/name: jerney-backend
     app.kubernetes.io/part-of: jerney
@@ -178,6 +223,9 @@ spec:
         app.kubernetes.io/component: backend
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       tolerations:
         - key: "karpenter.sh/disrupted"
           operator: "Exists"
@@ -185,6 +233,22 @@ spec:
       initContainers:
         - name: wait-for-db
           image: busybox:1.36
+          imagePullPolicy: Always
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities:
+              drop:
+                - ALL
           command:
             - sh
             - -c
@@ -198,6 +262,7 @@ spec:
       containers:
         - name: backend
           image: ghcr.io/iam-veeramalla/Jerney/jerney-backend:75da1da
+          imagePullPolicy: Always
           ports:
             - containerPort: 5000
               protocol: TCP
@@ -261,6 +326,13 @@ kind: Service
 metadata:
   name: jerney-backend
   namespace: jerney
+  annotations:
+    # App reads DB credentials from env vars (no _FILE support yet); secret is
+    # injected via secretKeyRef, never plaintext. External Secrets planned.
+    checkov.io/skip1: CKV_K8S_35=App requires env-based config; values via secretKeyRef only, External Secrets Operator planned
+    # CI GitOps step rewrites image tags per commit; digest pinning would
+    # conflict with that flow. Tags are commit-SHA based, not latest.
+    checkov.io/skip2: CKV_K8S_43=Commit-SHA tags updated by CI GitOps step; digest pinning conflicts with tag-update flow
   labels:
     app.kubernetes.io/name: jerney-backend
     app.kubernetes.io/part-of: jerney
@@ -281,6 +353,10 @@ kind: Deployment
 metadata:
   name: jerney-frontend
   namespace: jerney
+  annotations:
+    # CI GitOps step rewrites image tags per commit; digest pinning would
+    # conflict with that flow. Tags are commit-SHA based, not latest.
+    checkov.io/skip1: CKV_K8S_43=Commit-SHA tags updated by CI GitOps step; digest pinning conflicts with tag-update flow
   labels:
     app.kubernetes.io/name: jerney-frontend
     app.kubernetes.io/part-of: jerney
@@ -298,6 +374,9 @@ spec:
         app.kubernetes.io/component: frontend
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       tolerations:
         - key: "karpenter.sh/disrupted"
           operator: "Exists"
@@ -305,6 +384,7 @@ spec:
       containers:
         - name: frontend
           image: ghcr.io/iam-veeramalla/Jerney/jerney-frontend:75da1da
+          imagePullPolicy: Always
           ports:
             - containerPort: 8080
               protocol: TCP
@@ -317,12 +397,19 @@ spec:
               memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false # Nginx needs write for cache/pid
+            readOnlyRootFilesystem: true # writable paths are explicit emptyDir mounts below
             runAsNonRoot: true
             runAsUser: 101 # nginx user UID in alpine
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: nginx-run
+              mountPath: /var/run
+            - name: tmp
+              mountPath: /tmp
           livenessProbe:
             httpGet:
               path: /
@@ -335,6 +422,13 @@ spec:
               port: 8080
             initialDelaySeconds: 3
             periodSeconds: 5
+      volumes:
+        - name: nginx-cache
+          emptyDir: {}
+        - name: nginx-run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
 
 ---
 # ---- Frontend Service (NodePort — for access via port-forward or node IP) ----
@@ -346,6 +440,10 @@ kind: Service
 metadata:
   name: jerney-frontend
   namespace: jerney
+  annotations:
+    # CI GitOps step rewrites image tags per commit; digest pinning would
+    # conflict with that flow. Tags are commit-SHA based, not latest.
+    checkov.io/skip1: CKV_K8S_43=Commit-SHA tags updated by CI GitOps step; digest pinning conflicts with tag-update flow
   labels:
     app.kubernetes.io/name: jerney-frontend
     app.kubernetes.io/part-of: jerney

@@ -14,6 +14,7 @@ locals {
 }
 
 # ---- VPC ----
+#checkov:skip=CKV_TF_1:Official terraform-aws-modules registry module, version-pinned (~> 5.0); commit-hash pinning applies to git sources, not registry modules
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
   version = "~> 5.0"
@@ -39,6 +40,7 @@ module "vpc" {
 }
 
 # ---- EKS Cluster (Auto Mode) ----
+#checkov:skip=CKV_TF_1:Official terraform-aws-modules registry module, version-pinned (~> 20.31); commit-hash pinning applies to git sources, not registry modules
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 20.31"
