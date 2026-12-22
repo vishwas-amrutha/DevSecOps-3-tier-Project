@@ -7,11 +7,9 @@ RUN npm ci --only=production && npm cache clean --force
 # ---- Production stage ----
 FROM node:20-alpine AS production
 
-# Security: run as non-root user
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-
-# Security: remove unnecessary packages
-RUN apk --no-cache add dumb-init
+# Security: run as non-root user; dumb-init pinned for reproducible builds
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup && \
+    apk --no-cache add dumb-init=1.2.5-r3
 
 WORKDIR /app
 
@@ -29,3 +27,4 @@ EXPOSE 5000
 # Security: use dumb-init for proper signal handling (PID 1 problem)
 ENTRYPOINT ["dumb-init", "--"]
 CMD ["node", "src/index.js"]
+
