@@ -7,7 +7,7 @@ COPY . .
 RUN npm run build
 
 # ---- Production stage ----
-FROM nginx:1.30-alpine AS production
+FROM nginx:1.31-alpine AS production
 
 # Security: upgrade OS packages to patched versions (e.g. OpenSSL
 # CVE-2025-15467) and remove default nginx config. Note: apk upgrade
