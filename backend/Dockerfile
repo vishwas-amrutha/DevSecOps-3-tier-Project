@@ -1,11 +1,11 @@
 # ---- Build stage ----
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # ---- Production stage ----
-FROM node:22-alpine AS production
+FROM node:26-alpine AS production
 
 # Security: upgrade OS packages to patched versions (e.g. OpenSSL CVE-2025-15467),
 # run as non-root user, dumb-init pinned for reproducible builds, and remove
