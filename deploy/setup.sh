@@ -6,6 +6,9 @@
 
 set -e
 
+# Database password is supplied by the operator, never committed to the repo.
+: "${JERNEY_DB_PASSWORD:?Set JERNEY_DB_PASSWORD in the environment before running this script}"
+
 echo "🛤️  Setting up Jerney Blog Platform..."
 echo "==========================================="
 
@@ -13,9 +16,9 @@ echo "==========================================="
 echo "📦 Updating system packages..."
 sudo apt update && sudo apt upgrade -y
 
-# --- Install Node.js 20.x ---
-echo "📦 Installing Node.js 20.x..."
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# --- Install Node.js 22.x (matches the Dockerfiles) ---
+echo "📦 Installing Node.js 22.x..."
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 
 echo "Node.js version: $(node -v)"
@@ -35,8 +38,8 @@ sudo npm install -g pm2
 
 # --- Configure PostgreSQL ---
 echo "🗄️  Configuring PostgreSQL..."
-sudo -u postgres psql <<EOF
-CREATE USER jerney_user WITH PASSWORD 'jerney_pass_2026';
+sudo -u postgres psql -v jerney_password="$JERNEY_DB_PASSWORD" <<'EOF'
+CREATE USER jerney_user WITH PASSWORD :'jerney_password';
 CREATE DATABASE jerney_db OWNER jerney_user;
 GRANT ALL PRIVILEGES ON DATABASE jerney_db TO jerney_user;
 \c jerney_db

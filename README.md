@@ -26,7 +26,7 @@ flowchart LR
     Checkov --> Manifest
     Manifest --> EKS[Amazon EKS Auto Mode<br/>provisioned by Terraform]
     subgraph EKS
-        FE[Frontend<br/>React + Nginx :80] --> BE[Backend<br/>Node.js/Express :5000]
+        FE[Frontend<br/>React + Nginx :8080] --> BE[Backend<br/>Node.js/Express :5000]
         BE --> DB[(PostgreSQL 16<br/>EBS gp3 PVC)]
     end
     GHCR --> EKS
@@ -37,7 +37,7 @@ flowchart LR
 | Layer | Technology |
 |---|---|
 | Frontend | React 18 (Vite), served by Nginx |
-| Backend | Node.js 20, Express |
+| Backend | Node.js 22, Express |
 | Database | PostgreSQL 16 |
 | Containers | Docker, Docker Compose, GHCR |
 | Orchestration | Kubernetes on Amazon EKS (Auto Mode) |
@@ -88,7 +88,7 @@ aws eks update-kubeconfig --name <cluster-name>
 kubectl apply -f ../k8s/jerney.yaml
 ```
 
-**Bare-metal EC2** (`main` branch): `deploy/setup.sh` installs Node.js 20, PostgreSQL 16, Nginx and PM2 on Ubuntu 22.04+, builds the frontend, and starts the backend behind an Nginx reverse proxy.
+**Bare-metal EC2** (`main` branch): set `JERNEY_DB_PASSWORD` in the environment first (the script refuses to run without it, so no database password is committed to the repo), then run `deploy/setup.sh`. It installs Node.js 22, PostgreSQL 16, Nginx and PM2 on Ubuntu 22.04+, builds the frontend, and starts the backend behind an Nginx reverse proxy.
 
 ## Key decisions and learnings
 
